@@ -1,0 +1,42 @@
+
+services:
+  toolbox:
+    build:
+      context: ./docker/toolbox
+      dockerfile: Dockerfile
+
+    image: elsa-toolbox:dev
+    container_name: elsa-toolbox
+
+    working_dir: /workspace
+
+    environment:
+      KUBECONFIG: /root/.kube/config
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/workspace
+
+    networks:
+      - elsa-network
+
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        rm -f /tmp/bootstrap-ready
+        bash /workspace/scripts/10-bootstrap.sh &&
+        touch /tmp/bootstrap-ready &&
+        exec sleep infinity
+
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/bootstrap-ready && kubectl get --raw=/readyz"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 5m
+
+networks:
+  elsa-network:
+    name: elsa-network
+    driver: bridge

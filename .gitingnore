@@ -1,0 +1,19 @@
+# Credentials
+.env
+.env.*
+.kube/
+kubeconfig
+kubeconfig.yaml
+elsa-config
+*.pem
+*.key
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Local files
+.DS_Store
+Thumbs.db

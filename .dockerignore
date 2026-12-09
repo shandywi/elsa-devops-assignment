@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!app/
+app/**
+!app/*.go
+!app/go.mod
+!app/go.sum
