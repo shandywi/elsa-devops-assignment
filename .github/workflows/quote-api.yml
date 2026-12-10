@@ -61,12 +61,42 @@ jobs:
       - name: Run unit tests
         run: go test -v -cover ./...
 
+  sast:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Semgrep
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep"
+          "$RUNNER_TEMP/semgrep/bin/pip" install semgrep==1.163.0
+
+      - name: Run Semgrep security scan
+        run: |
+          "$RUNNER_TEMP/semgrep/bin/semgrep" scan \
+            --config p/golang \
+            --error \
+            --strict \
+            --metrics off \
+            app/
+
   build-and-push:
     name: Build and Publish Image
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
-    needs: test
+    needs: 
+    - test
+    - sast
 
     if: github.ref == 'refs/heads/main'
 
