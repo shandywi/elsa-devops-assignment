@@ -17,7 +17,7 @@ CORDONED=false
 HTTP_LOG=$(mktemp)
 
 k() {
-    docker compose exec -T toolbox kubectl "$@"
+    docker compose exec -T --interactive=false toolbox kubectl "$@"
 }
 
 stop_monitor() {
@@ -105,11 +105,27 @@ echo "[INFO] Checking endpoint before disruption..."
 curl -fsS --max-time 5 "$URL"
 echo
 
+echo "[INFO] Checking Traefik readiness..."
+
+k wait deployment/traefik \
+    -n kube-system \
+    --for=jsonpath='{.status.availableReplicas}'=2 \
+    --timeout=300s
+
+echo "[INFO] Running 30-second HTTP warm-up..."
+
+for ((i=1; i<=30; i++)); do
+    curl -fsS --max-time 5 "$URL" > /dev/null
+    sleep 1
+done
+
+echo "[INFO] Warm-up completed successfully."
+
 echo "[INFO] Starting continuous HTTP monitoring..."
 
 (
     while true; do
-        CODE=$(curl -s \
+        CODE=$(curl -sS \
             --max-time 3 \
             -o /dev/null \
             -w '%{http_code}' \
@@ -183,22 +199,6 @@ echo
 sleep 5
 
 stop_monitor
-
-echo "[INFO] Checking Traefik readiness..."
-
-k wait deployment/traefik \
-    -n kube-system \
-    --for=jsonpath='{.status.availableReplicas}'=2 \
-    --timeout=300s
-
-echo "[INFO] Running 30-second HTTP warm-up..."
-
-for ((i=1; i<=30; i++)); do
-    curl -fsS --max-time 5 "$URL" > /dev/null
-    sleep 1
-done
-
-echo "[INFO] Warm-up completed successfully."
 
 echo "[INFO] HTTP monitoring summary..."
 

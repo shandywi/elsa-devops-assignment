@@ -195,6 +195,16 @@ flowchart TD
     Promote --> ArgoCD[ArgoCD Reconciliation]
     ArgoCD --> Kubernetes[Kubernetes Rolling Update]
 ```
+### Findings from Clean Environment Testing
+
+End-to-end and repeated execution testing identified several reliability issues:
+
+- **Ingress single point of failure:** The default single-replica Traefik deployment caused HTTP interruptions during Spot node draining. Traefik was configured with two replicas, pod anti-affinity, and a PodDisruptionBudget.
+- **Infrastructure readiness:** Infrastructure initialization required explicit Traefik readiness checks before application deployment and disruption testing.
+- **Network convergence:** An HTTP warm-up period was introduced before the reclaim drill.
+- **Script idempotency:** Docker Compose's interactive stdin behavior interfered with Spot node selection during repeated execution. Non-interactive execution resolved the issue.
+
+These improvements were introduced based on actual testing rather than assumptions. The reclaim drill retains strict HTTP availability checks without ignoring failed requests.
 
 Workflow runs:
 
