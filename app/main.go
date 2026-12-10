@@ -102,5 +102,8 @@ func main() {
 
 	log.Println("Quote API running on port 8080")
 
+	// Plain HTTP is intentional for the local Kubernetes lab.
+	// Production TLS termination is handled at the ingress layer.
+	// nosemgrep: go.lang.security.audit.net.use-tls.use-tls
 	log.Fatal(http.ListenAndServe(":8080", nil))
 }
