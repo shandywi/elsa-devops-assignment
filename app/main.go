@@ -1,11 +1,12 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"log"
-	"math/rand/v2"
+	"math/big"
 	"net/http"
 	"time"
 
@@ -72,7 +73,14 @@ func quoteHandler(w http.ResponseWriter, r *http.Request) {
 
 	simulateCPUWork(100 * time.Millisecond)
 
-	quote := quotes[rand.IntN(len(quotes))]
+	index, err := rand.Int(rand.Reader, big.NewInt(int64(len(quotes))))
+	if err != nil {
+		log.Printf("Failed to generate random index: %v", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	quote := quotes[index.Int64()]
 
 	w.Header().Set("Content-Type", "application/json")
 
