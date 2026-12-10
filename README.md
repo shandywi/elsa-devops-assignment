@@ -267,6 +267,132 @@ docker compose down
 - [OPS-ANSWERS.md](OPS-ANSWERS.md) — Production operations scenarios.
 - [AI-USAGE.md](AI-USAGE.md) — AI assistance and validation approach.
 
+## Proposed Production AWS Architecture
+
+The following architecture illustrates how the local Kubernetes solution could evolve into a production-ready AWS environment.
+
+```mermaid
+flowchart TD
+    Users["Web / Mobile Clients"]
+    CF["Cloudflare<br/>DNS, CDN, WAF, DDoS Protection"]
+    Git["GitHub Repository"]
+    CI["GitHub Actions<br/>Tests, SAST, Image Build"]
+    GHCR["GHCR<br/>SHA-tagged Images"]
+
+    Users -->|HTTPS| CF
+    Git --> CI
+    CI --> GHCR
+
+    subgraph AWS["AWS Region"]
+        subgraph VPC["Multi-AZ VPC"]
+            subgraph Public["Public Subnets"]
+                ALB["Application Load Balancer<br/>ACM Certificate"]
+            end
+
+            subgraph Private["Private Subnets"]
+                subgraph EKS["Amazon EKS Cluster"]
+                    Ingress["Ingress and Service Configuration"]
+                    LBC["AWS Load Balancer Controller"]
+                    Argo["ArgoCD"]
+                    HPA["Horizontal Pod Autoscaler"]
+                    Karpenter["Karpenter"]
+                    ESO["External Secrets Operator"]
+
+                    subgraph System["On-Demand System Node Group"]
+                        Controllers["Platform Controllers"]
+                    end
+
+                    subgraph OD["On-Demand Application Nodes"]
+                        Baseline["Quote API Baseline Replicas"]
+                    end
+
+                    subgraph Spot["Spot-Preferred NodePool"]
+                        Elastic["Quote API Elastic Replicas"]
+                    end
+
+                    subgraph GPU["GPU NodePool"]
+                        Inference["AI Inference Workloads"]
+                    end
+
+                    subgraph OBS["Observability"]
+                        Prom["Prometheus"]
+                        Grafana["Grafana"]
+                        Alert["Alertmanager"]
+                    end
+
+                    Ingress -. Defines routing .-> LBC
+                    LBC -. Reconciles .-> ALB
+
+                    ALB -->|IP Targets| Baseline
+                    ALB -->|IP Targets| Elastic
+
+                    Argo -. Reconciles .-> Ingress
+                    Argo -. Deploys .-> Baseline
+                    Argo -. Deploys .-> Elastic
+
+                    HPA -. Scales .-> Elastic
+                    Karpenter -. Provisions .-> Spot
+                    Karpenter -. Provisions .-> GPU
+
+                    Baseline -. Metrics .-> Prom
+                    Elastic -. Metrics .-> Prom
+                    Inference -. Metrics .-> Prom
+
+                    Prom --> Grafana
+                    Prom --> Alert
+                end
+            end
+
+            subgraph Data["Isolated Database Subnets"]
+                RDS["Aurora PostgreSQL<br/>Writer and Reader across AZs"]
+            end
+        end
+
+        SM["AWS Secrets Manager"]
+        CW["Amazon CloudWatch"]
+        SQS["SQS Interruption Queue"]
+        Events["AWS EventBridge"]
+    end
+
+    CF -->|HTTPS Full Strict| ALB
+
+    Git -->|Desired State| Argo
+    GHCR -->|Image Pull| Baseline
+    GHCR -->|Image Pull| Elastic
+
+    Baseline -. Optional Persistence .-> RDS
+    Elastic -. Optional Persistence .-> RDS
+
+    SM -->|Pod Identity or IRSA| ESO
+    ESO -. Kubernetes Secrets .-> Baseline
+    ESO -. Kubernetes Secrets .-> Elastic
+
+    Events --> SQS
+    SQS --> Karpenter
+
+    EKS -. Logs .-> CW
+```
+
+### Production Design Decisions
+
+- **Edge and ingress:** Cloudflare provides DNS, CDN, WAF, and DDoS protection. HTTPS is enforced between clients, Cloudflare, and the ALB. API responses bypass CDN caching.
+- **Network isolation:** EKS worker nodes run in private subnets across multiple Availability Zones. Database workloads use isolated subnets.
+- **Baseline availability:** Dedicated on-demand replicas provide a predictable availability baseline, independent of elastic Spot workloads.
+- **Cost optimization:** Karpenter provisions Spot-preferred capacity with on-demand fallback for eligible workloads.
+- **System reliability:** Critical controllers such as ArgoCD, Karpenter, and External Secrets Operator run on stable on-demand capacity.
+- **GPU isolation:** AI inference workloads run on dedicated GPU nodes using node affinity, taints, tolerations, and GPU resource requests.
+- **Secrets management:** AWS Secrets Manager provides centralized secret storage, with workload-scoped IAM permissions and External Secrets Operator integration.
+- **Observability:** Prometheus, Grafana, Alertmanager, and CloudWatch provide application metrics, dashboards, alerting, and centralized logging.
+- **GitOps delivery:** GitHub Actions validates and publishes images, while ArgoCD reconciles the desired state from Git.
+
+### Differences from the Local Implementation
+
+The production design addresses limitations identified during local testing, particularly ingress availability and on-demand replica placement.
+
+Aurora PostgreSQL is included as an optional persistence layer for future stateful application requirements. The current Quote API is stateless and does not require a database.
+
+This architecture is a proposed production design only. No AWS infrastructure has been provisioned as part of this assignment.
+
 ## Future Improvements
 
 - Dedicated on-demand baseline capacity.
