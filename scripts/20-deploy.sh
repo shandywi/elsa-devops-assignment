@@ -18,6 +18,29 @@ k() {
 echo "[INFO] Checking Kubernetes cluster..."
 k get nodes
 
+echo "[INFO] Configuring Traefik high availability..."
+
+k apply -f /workspace/infrastructure/traefik-config.yaml
+
+echo "[INFO] Waiting for Traefik configuration..."
+
+k wait deployment/traefik \
+    -n kube-system \
+    --for=jsonpath='{.spec.replicas}'=2 \
+    --timeout=300s
+
+k rollout status deployment/traefik \
+    -n kube-system \
+    --timeout=300s
+
+k wait deployment/traefik \
+    -n kube-system \
+    --for=jsonpath='{.status.availableReplicas}'=2 \
+    --timeout=300s
+
+k get pods -n kube-system \
+    -l app.kubernetes.io/name=traefik -o wide
+    
 echo "[INFO] Creating ArgoCD namespace..."
 k create namespace "$ARGOCD_NAMESPACE" \
     --dry-run=client -o yaml | k apply -f -

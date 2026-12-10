@@ -184,6 +184,22 @@ sleep 5
 
 stop_monitor
 
+echo "[INFO] Checking Traefik readiness..."
+
+k wait deployment/traefik \
+    -n kube-system \
+    --for=jsonpath='{.status.availableReplicas}'=2 \
+    --timeout=300s
+
+echo "[INFO] Running 30-second HTTP warm-up..."
+
+for ((i=1; i<=30; i++)); do
+    curl -fsS --max-time 5 "$URL" > /dev/null
+    sleep 1
+done
+
+echo "[INFO] Warm-up completed successfully."
+
 echo "[INFO] HTTP monitoring summary..."
 
 TOTAL=$(wc -l < "$HTTP_LOG")
